@@ -8,8 +8,20 @@ export DISPLAY=:0
 export WINEDLLOVERRIDES="mscoree,mshtml="
 
 MT5_EXE="$WINEPREFIX/drive_c/Program Files/MetaTrader 5/terminal64.exe"
+MT5_PROFILE="${MT5_PROFILE:-Default}"
 
-wine "$MT5_EXE" &
+# Defensive fix for Wine prefixes missing bcryptprimitives.dll.
+if [ -d "$WINEPREFIX/drive_c/windows/system32" ] \
+  && [ ! -e "$WINEPREFIX/drive_c/windows/system32/bcryptprimitives.dll" ] \
+  && [ -e "$WINEPREFIX/drive_c/windows/system32/bcrypt.dll" ]; then
+  ln -s bcrypt.dll "$WINEPREFIX/drive_c/windows/system32/bcryptprimitives.dll" || true
+fi
+
+# Wait for the VNC X server (started by supervisord) before launching MT5.
+for i in $(seq 1 30); do xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break; sleep 1; done
+
+echo "[run_mt5] Starting MT5 with profile: $MT5_PROFILE"
+wine "$MT5_EXE" "/profile:$MT5_PROFILE" &
 MT5_PID=$!
 
 graceful_shutdown() {
